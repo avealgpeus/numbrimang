@@ -45,8 +45,8 @@
         <form id="alustamine" novalidate>
           <label for="nimi">Mis on sinu nimi?</label>
           <input id="nimi" autocomplete="given-name" required>
-          <label for="maksimum">Maksimumarv (2–1000)</label>
-          <input id="maksimum" type="number" min="2" max="1000" step="1" value="10" required>
+          <label for="maksimum">Maksimumarv (2–20)</label>
+          <input id="maksimum" type="number" min="2" max="20" step="1" required>
           <div class="actions"><button>Alusta mängu</button></div>
         </form>
         <form id="pakkumine" hidden novalidate>
@@ -156,7 +156,7 @@
         return;
       }
       if (!maksimumiSisend.validity.valid) {
-        tagasiside.textContent = 'Palun sisesta maksimumarvuks täisarv vahemikus 2–1000.';
+        tagasiside.textContent = 'Palun sisesta maksimumarvuks täisarv vahemikus 2–20.';
         maksimumiSisend.focus();
         return;
       }
