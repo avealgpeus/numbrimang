@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="et">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Numbrimäng</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 100%/1.5 system-ui, sans-serif;
+      background: #10152a;
+      color: #f5f6ff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; align-items: center; }
+    main { width: min(100% - 2rem, 58rem); margin: 3rem auto; }
+    h1 { font-size: clamp(2.5rem, 8vw, 5rem); line-height: 1.05; margin: 0 0 1.5rem; }
+    h2 { margin: 0 0 1rem; }
+    .layout { display: grid; grid-template-columns: 3fr 2fr; gap: 1rem; align-items: start; }
+    section { padding: clamp(1rem, 4vw, 2rem); background: #1b2340; border: 1px solid #394667; border-radius: 1rem; min-width: 0; }
+    label { display: block; margin-bottom: .4rem; }
+    label[for="maksimum"] { margin-top: .8rem; }
+    input, button { font: inherit; border-radius: .6rem; padding: .65rem .85rem; }
+    input { width: 100%; background: #10152a; color: inherit; border: 1px solid #8794b6; }
+    button { background: #b7f385; color: #172414; border: 1px solid transparent; font-weight: 700; cursor: pointer; }
+    button.secondary { background: transparent; color: inherit; border-color: #8794b6; }
+    :focus-visible { outline: 3px solid #fbd576; outline-offset: 3px; }
+    .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+    [hidden] { display: none; }
+    #tagasiside { color: #d3ddff; }
+    #tagasiside:empty, #salvestus:empty { margin: 0; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: .55rem .35rem; border-bottom: 1px solid #394667; }
+    td { overflow-wrap: anywhere; }
+    th:last-child, td:last-child { text-align: right; }
+    @media (max-width: 40rem) { .layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Numbrimäng</h1>
+    <div class="layout">
+      <section aria-labelledby="vooru-pealkiri">
+        <h2 id="vooru-pealkiri">Arva ära number</h2>
+        <form id="alustamine" novalidate>
+          <label for="nimi">Mis on sinu nimi?</label>
+          <input id="nimi" autocomplete="given-name" required>
+          <label for="maksimum">Maksimumarv (2–1000)</label>
+          <input id="maksimum" type="number" min="2" max="1000" step="1" value="10" required>
+          <div class="actions"><button>Alusta mängu</button></div>
+        </form>
+        <form id="pakkumine" hidden novalidate>
+          <label for="number">Sinu pakkumine</label>
+          <input id="number" inputmode="numeric" autocomplete="off" required>
+          <div class="actions">
+            <button>Paku</button>
+            <button type="button" class="secondary" id="katkesta">Lõpeta mäng</button>
+          </div>
+        </form>
+        <p id="tagasiside" role="status"></p>
+        <div class="actions" id="vooru-lopp" hidden>
+          <button type="button" id="uuesti">Mängi uuesti</button>
+          <button type="button" class="secondary" id="lopeta">Lõpeta mäng</button>
+        </div>
+      </section>
+      <section aria-labelledby="edetabeli-pealkiri">
+        <h2 id="edetabeli-pealkiri">Edetabel</h2>
+        <table>
+          <thead><tr><th scope="col">Koht</th><th scope="col">Nimi</th><th scope="col">Maksimum</th><th scope="col">Skoor</th></tr></thead>
+          <tbody id="tulemused"></tbody>
+        </table>
+        <p id="salvestus" role="status"></p>
+      </section>
+    </div>
+  </main>
+  <script>
+    const alustamine = document.querySelector('#alustamine');
+    const nimeSisend = document.querySelector('#nimi');
+    const maksimumiSisend = document.querySelector('#maksimum');
+    const vooruPealkiri = document.querySelector('#vooru-pealkiri');
+    const pakkumiseVorm = document.querySelector('#pakkumine');
+    const numbriSisend = document.querySelector('#number');
+    const tagasiside = document.querySelector('#tagasiside');
+    const vooruLopp = document.querySelector('#vooru-lopp');
+    const uuesti = document.querySelector('#uuesti');
+    const salvestus = document.querySelector('#salvestus');
+    const tulemused = document.querySelector('#tulemused');
+    const voti = 'numbrimang.edetabel.v2';
+    let edetabel = [];
+    let nimi;
+    let maksimum;
+    let salajaneNumber;
+    let katsed;
+    let salvestamineLubatud = true;
+
+    try {
+      localStorage.removeItem('numbrimang.edetabel');
+      const salvestatud = localStorage.getItem(voti);
+      if (salvestatud !== null) {
+        const andmed = JSON.parse(salvestatud);
+        if (!Array.isArray(andmed) || !andmed.every(r =>
+          r && typeof r.nimi === 'string' && Number.isInteger(r.skoor) &&
+          r.skoor >= 0 && r.skoor <= 10
+        )) throw new Error('Vigane edetabel');
+        edetabel = andmed;
+      }
+    } catch {
+      salvestamineLubatud = false;
+      salvestus.textContent = 'Brauseri edetabelit ei saanud lugeda. Uued tulemused kuvatakse kuni lehe sulgemiseni.';
+    }
+
+    function kuvaEdetabel() {
+      edetabel.sort((a, b) => b.skoor - a.skoor);
+      tulemused.replaceChildren();
+      if (edetabel.length === 0) {
+        const lahter = tulemused.insertRow().insertCell();
+        lahter.colSpan = 4;
+        lahter.textContent = 'Tulemusi veel pole.';
+        return;
+      }
+      edetabel.forEach(({ nimi, skoor, maksimum = 10 }, koht) => {
+        const rida = tulemused.insertRow();
+        for (const vaartus of [koht + 1, nimi, maksimum, skoor]) {
+          rida.insertCell().textContent = vaartus;
+        }
+      });
+    }
+
+    function alustaVooru() {
+      salajaneNumber = Math.floor(Math.random() * maksimum) + 1;
+      katsed = 0;
+      vooruPealkiri.textContent = `Arva ära number 1–${maksimum}`;
+      alustamine.hidden = true;
+      vooruLopp.hidden = true;
+      pakkumiseVorm.hidden = false;
+      tagasiside.textContent = `Tere, ${nimi}! Arva ära number vahemikus 1–${maksimum}.`;
+      numbriSisend.value = '';
+      numbriSisend.focus();
+    }
+
+    function lopetaMang(teade) {
+      pakkumiseVorm.hidden = true;
+      vooruLopp.hidden = true;
+      alustamine.hidden = false;
+      vooruPealkiri.textContent = 'Arva ära number';
+      tagasiside.textContent = teade;
+      nimeSisend.focus();
+    }
+
+    alustamine.addEventListener('submit', event => {
+      event.preventDefault();
+      nimi = nimeSisend.value.trim();
+      if (!nimi) {
+        tagasiside.textContent = 'Palun kirjuta oma nimi.';
+        nimeSisend.focus();
+        return;
+      }
+      if (!maksimumiSisend.validity.valid) {
+        tagasiside.textContent = 'Palun sisesta maksimumarvuks täisarv vahemikus 2–1000.';
+        maksimumiSisend.focus();
+        return;
+      }
+      maksimum = maksimumiSisend.valueAsNumber;
+      alustaVooru();
+    });
+
+    pakkumiseVorm.addEventListener('submit', event => {
+      event.preventDefault();
+      const pakkumine = Number(numbriSisend.value);
+      if (!Number.isInteger(pakkumine) || pakkumine < 1 || pakkumine > maksimum) {
+        tagasiside.textContent = `Palun sisesta täisarv vahemikus 1–${maksimum}. Vigane sisend katsena ei loe.`;
+        numbriSisend.focus();
+        numbriSisend.select();
+        return;
+      }
+      katsed++;
+      if (pakkumine !== salajaneNumber) {
+        tagasiside.textContent = pakkumine < salajaneNumber
+          ? 'Õige number on suurem.'
+          : 'Õige number on väiksem.';
+        numbriSisend.value = '';
+        numbriSisend.focus();
+        return;
+      }
+
+      const skoor = Math.max(0, 11 - katsed);
+      const katseSona = katsed === 1 ? 'katse' : 'katset';
+      tagasiside.textContent = `Õige, ${nimi}! Sinu skoor on ${skoor} (${katsed} ${katseSona}).`;
+      edetabel.push({ nimi, skoor, maksimum });
+      kuvaEdetabel();
+      if (salvestamineLubatud) {
+        try {
+          localStorage.setItem(voti, JSON.stringify(edetabel));
+        } catch {
+          salvestus.textContent = 'Tulemust ei õnnestunud brauserisse salvestada.';
+        }
+      }
+      pakkumiseVorm.hidden = true;
+      vooruLopp.hidden = false;
+      uuesti.focus();
+    });
+
+    uuesti.addEventListener('click', alustaVooru);
+    document.querySelector('#katkesta').addEventListener('click', () => {
+      lopetaMang('Mäng lõpetatud. Pooleli jäänud vooru tulemust ei salvestatud.');
+    });
+    document.querySelector('#lopeta').addEventListener('click', () => {
+      lopetaMang('Järgmise korrani!');
+    });
+    kuvaEdetabel();
+  </script>
+</body>
+</html>
